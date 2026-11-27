@@ -15,6 +15,10 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+# Это игровой идентификатор внутри нашего приложения, а не реальный номер
+# телефона: он не подключён к мобильной сети и не принимает SMS.
+OWNER_GAME_NUMBER = "+7 777 77 77"
+
 WELCOME = (
     "Добро пожаловать в магазин!\n\n"
     "Выберите раздел ниже. Каталог пока демонстрационный: "
@@ -61,6 +65,27 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.effective_message.reply_text(WELCOME, reply_markup=MENU)
 
 
+async def my_number(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    owner_id = os.environ.get("OWNER_TELEGRAM_ID", "").strip()
+    if not owner_id or not owner_id.isdigit():
+        await update.effective_message.reply_text(
+            "Игровой номер владельца ещё не активирован. "
+            "Добавьте OWNER_TELEGRAM_ID в настройки хостинга."
+        )
+        return
+
+    if str(update.effective_user.id) != owner_id:
+        await update.effective_message.reply_text(
+            "Эта команда доступна только владельцу приложения."
+        )
+        return
+
+    await update.effective_message.reply_text(
+        f"Твой закреплённый игровой номер: {OWNER_GAME_NUMBER}\n"
+        "Это виртуальный игровой идентификатор, он не принимает SMS."
+    )
+
+
 async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()
@@ -89,6 +114,7 @@ def main() -> None:
 
     app = Application.builder().token(token).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("my_number", my_number))
     app.add_handler(CallbackQueryHandler(buttons))
     logger.info("Shop bot is starting.")
     app.run_polling()
