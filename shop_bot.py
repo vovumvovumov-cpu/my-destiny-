@@ -7,6 +7,9 @@ from telegram.ext import Application, CallbackQueryHandler, CommandHandler, Cont
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+# Игровой идентификатор владельца, не реальный номер телефона и не SMS-линия.
+OWNER_GAME_NUMBER = "+7 777 77 77"
+
 WELCOME = (
     "Добро пожаловать в магазин!\n\n"
     "Выберите раздел. Каталог пока демонстрационный: поставщик, "
@@ -40,8 +43,29 @@ SECTIONS = {
     ),
 }
 
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.effective_message.reply_text(WELCOME, reply_markup=MENU)
+
+
+async def my_number(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    owner_id = os.environ.get("OWNER_TELEGRAM_ID", "").strip()
+    if not owner_id or not owner_id.isdigit():
+        await update.effective_message.reply_text(
+            "Игровой номер владельца ещё не активирован. "
+            "Добавьте OWNER_TELEGRAM_ID в настройки хостинга."
+        )
+        return
+    if str(update.effective_user.id) != owner_id:
+        await update.effective_message.reply_text(
+            "Эта команда доступна только владельцу приложения."
+        )
+        return
+    await update.effective_message.reply_text(
+        f"Твой закреплённый игровой номер: {OWNER_GAME_NUMBER}\n"
+        "Это виртуальный игровой идентификатор, он не принимает SMS."
+    )
+
 
 async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
@@ -52,15 +76,18 @@ async def on_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     message = SECTIONS.get(query.data, "Неизвестный раздел. Нажмите /start.")
     await query.edit_message_text(message, reply_markup=BACK)
 
+
 def main() -> None:
     token = os.environ.get("TELEGRAM_BOT_TOKEN")
     if not token:
         raise RuntimeError("Set TELEGRAM_BOT_TOKEN as an environment variable.")
     app = Application.builder().token(token).build()
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("my_number", my_number))
     app.add_handler(CallbackQueryHandler(on_button))
     logger.info("Shop bot starting")
     app.run_polling()
+
 
 if __name__ == "__main__":
     main()
