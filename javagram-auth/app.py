@@ -1,7 +1,7 @@
 """REST prototype for JavaGram virtual identities; not an MTProto server."""
 import hashlib, hmac, os, secrets, sqlite3, time
 from pathlib import Path
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 from cryptography.fernet import Fernet, InvalidToken
 
 app = Flask(__name__)
@@ -44,6 +44,10 @@ def get_cipher():
         return Fernet(KEY.encode("ascii"))
     except Exception:
         return None
+
+@app.get("/")
+def website():
+    return send_from_directory(Path(__file__).parent, "index.html")
 
 @app.get("/health")
 def health():
