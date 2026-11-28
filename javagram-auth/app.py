@@ -1,4 +1,4 @@
-"""REST prototype for JavaGram virtual identities; not an MTProto server."""
+"""REST bridge for Zentrogram virtual phone identities; not an MTProto server."""
 import hashlib, hmac, os, re, secrets, sqlite3, time
 from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
@@ -59,12 +59,14 @@ def health():
 @app.post("/api/identities")
 def create_identity():
     for _ in range(10):
-        virtual_id, owner_token = "JG-" + secrets.token_hex(5).upper(), secrets.token_urlsafe(32)
+        national = "777" + f"{secrets.randbelow(10**7):07d}"
+        virtual_id, owner_token = "+7" + national, secrets.token_urlsafe(32)
         try:
             with connect() as con:
                 con.execute("INSERT INTO identities VALUES (?, ?, ?)",
                             (virtual_id, digest(owner_token), int(time.time())))
-            return jsonify({"ok": True, "virtual_id": virtual_id, "owner_token": owner_token}), 201
+            phone_number = f"+7 {national[:3]} {national[3:6]}-{national[6:8]}-{national[8:10]}"
+            return jsonify({"ok": True, "virtual_id": virtual_id, "phone_number": phone_number, "owner_token": owner_token}), 201
         except sqlite3.IntegrityError:
             continue
     return fail("Could not allocate identity; retry.", 503)
@@ -171,11 +173,11 @@ def receive_otp_webhook():
         expires_in = int(data.get("expires_in", 0))
     except (TypeError, ValueError):
         expires_in = 0
-    match = re.fullmatch(r"(jg-[0-9a-f]{10})@zentrogram\.invalid", recipient)
+    match = re.fullmatch(r"([0-9]{10})@zentrogram\\.invalid", recipient)
     if (not match or not delivery_id or len(delivery_id) > 160 or not re.fullmatch(r"[0-9]{5}", code)
             or purpose != "login_email" or channel != "email" or expires_in < 1 or expires_in > CODE_TTL):
         return fail("Unsupported or invalid OTP delivery.", 400)
-    virtual_id = match.group(1).upper()
+    virtual_id = "+7" + match.group(1)
     cipher = get_cipher()
     if not cipher:
         return fail("Server encryption key is missing or invalid.", 503)
