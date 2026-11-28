@@ -1,29 +1,16 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Zentrogram — виртуальный номер</title>
-<style>
+<title>Zentrogram — вход</title><style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101827;color:#eef4ff;font:16px system-ui;padding:20px}
-main{width:min(100%,460px);background:#19263a;border:1px solid #30435f;border-radius:22px;padding:28px;box-shadow:0 20px 60px #0005}
-h1{margin:0 0 8px;font-size:26px}p{color:#b8c7dc;line-height:1.5}.muted{font-size:13px}
-button{width:100%;border:0;border-radius:12px;padding:15px;background:#4d8dff;color:white;font-weight:700;font-size:16px;cursor:pointer;margin:12px 0}
-button:disabled{opacity:.55;cursor:wait}.value{padding:16px;background:#101a2a;border:1px solid #354967;border-radius:12px;font:700 22px ui-monospace,monospace;text-align:center;overflow-wrap:anywhere;letter-spacing:1px}
-.hidden{display:none}.status{min-height:24px;color:#a9c7ff;font-size:14px}.code{font-size:34px;letter-spacing:8px;color:#86e6b5}.copy{background:#2b3d58}
+main{width:min(100%,440px);background:#19263a;border:1px solid #30435f;border-radius:22px;padding:32px;box-shadow:0 20px 60px #0005;text-align:center}
+h1{margin:0 0 8px;font-size:30px}p{color:#b8c7dc;line-height:1.55}.google{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;border:1px solid #d5d9df;border-radius:12px;padding:14px;background:#fff;color:#202124;font-weight:650;font-size:16px;text-decoration:none;margin:24px 0}
+.google:hover{background:#f4f6f8}.g{font-weight:800;font-size:20px;color:#4285f4}.muted{font-size:13px;color:#91a4bf}.profile{display:none;margin-top:24px;padding:18px;background:#101a2a;border-radius:14px}.profile img{width:64px;height:64px;border-radius:50%;object-fit:cover}.profile button{border:0;border-radius:9px;padding:10px 18px;background:#30435f;color:white;cursor:pointer}
 </style></head><body><main>
-<h1>Zentrogram</h1><p>Получи виртуальный номер для входа в Zentrogram.</p>
-<button id="create">Получить виртуальный номер</button>
-<section id="account" class="hidden"><p class="muted">Твой виртуальный номер</p><div id="id" class="value"></div>
-<button id="copyid" class="copy">Скопировать номер</button>
-<p class="muted">Код входа появится здесь после запроса из Zentrogram. Не передавай доступ к этой странице другим людям.</p>
-<div id="code" class="value code">•••••</div><div id="status" class="status">Ожидаем запрос кода из приложения…</div>
-<button id="reset" class="copy">Выйти на этом устройстве</button></section>
-<p class="muted">Это внутренний виртуальный номер Zentrogram. Не SIM-карта; SMS от сторонних сервисов не принимает.</p>
+<h1>Zentrogram</h1><p>Общайся без лишних номеров. Войди через свой Google-аккаунт.</p>
+<a class="google" href="/auth/google"><span class="g">G</span> Продолжить с Google</a>
+<p class="muted">Пароль вводится только на официальной странице Google. Zentrogram его не получает.</p>
+<section class="profile" id="profile"><img id="avatar" alt=""><h2 id="name"></h2><p id="email"></p><p class="muted">Google-вход подтверждён. Подключение MTProto-аккаунта ещё не настроено.</p><button id="logout">Выйти</button></section>
 </main><script>
-const $=id=>document.getElementById(id);let owner=null,virtualId=null,phoneNumber=null,poll=null;
-function show(){if(owner&&virtualId){$('account').classList.remove('hidden');$('create').classList.add('hidden');$('id').textContent=phoneNumber||virtualId;watch();}}
-async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сервера');return d;}
-async function watch(){if(poll)clearInterval(poll);const check=async()=>{try{const d=await api('/api/identities/code?virtual_id='+encodeURIComponent(virtualId),{headers:{Authorization:'Bearer '+owner}});if(d.status==='ready'){$('code').textContent=d.code;$('status').textContent='Код действует ещё '+d.expires_in+' сек.';}else{$('code').textContent='•••••';$('status').textContent='Ожидаем запрос кода из приложения…';}}catch(e){$('status').textContent=e.message;}};await check();poll=setInterval(check,3000);}
-$('create').onclick=async()=>{const b=$('create');b.disabled=true;b.textContent='Создаём…';try{const d=await api('/api/identities',{method:'POST',body:'{}'});owner=d.owner_token;virtualId=d.virtual_id;phoneNumber=d.phone_number;localStorage.setItem('jg_owner',owner);localStorage.setItem('jg_id',virtualId);localStorage.setItem('jg_phone',phoneNumber);show();}catch(e){alert(e.message);}finally{b.disabled=false;b.textContent='Получить виртуальный номер';}};
-$('copyid').onclick=()=>navigator.clipboard.writeText(phoneNumber||virtualId);
-$('reset').onclick=()=>{if(!confirm('Удалить сохранённый доступ с этого устройства? Сам ID не удаляется.'))return;localStorage.removeItem('jg_owner');localStorage.removeItem('jg_id');localStorage.removeItem('jg_phone');owner=virtualId=phoneNumber=null;if(poll)clearInterval(poll);$('account').classList.add('hidden');$('create').classList.remove('hidden');};
-owner=localStorage.getItem('jg_owner');virtualId=localStorage.getItem('jg_id');phoneNumber=localStorage.getItem('jg_phone');show();
+(async()=>{try{const r=await fetch('/api/me');if(!r.ok)return;const d=await r.json();document.querySelector('.google').style.display='none';document.querySelector('main>p').style.display='none';document.getElementById('profile').style.display='block';document.getElementById('name').textContent=d.user.name||'Пользователь';document.getElementById('email').textContent=d.user.email;const img=document.getElementById('avatar');if(d.user.picture)img.src=d.user.picture;else img.style.display='none';}catch(e){}})();
+document.getElementById('logout').onclick=async()=>{await fetch('/auth/logout',{method:'POST'});location.reload();};
 </script></body></html>
