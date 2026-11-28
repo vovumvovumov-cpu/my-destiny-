@@ -7,6 +7,9 @@ from cryptography.fernet import Fernet, InvalidToken
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024
 OTP_WEBHOOK_SECRET = os.getenv('OTP_WEBHOOK_SECRET', '')
+# Fixed OTP is available only for an explicitly enabled local/test deployment.
+AUTH_TEST_MODE = os.getenv("AUTH_TEST_MODE", "").lower() == "true"
+AUTH_TEST_FIXED_CODE = os.getenv("AUTH_TEST_FIXED_CODE", "66666")
 DB_PATH = os.getenv("AUTH_DB", str(Path(__file__).with_name("auth.sqlite3")))
 KEY = os.getenv("AUTH_ENCRYPTION_KEY", "")
 CODE_TTL, COOLDOWN, MAX_ATTEMPTS = 300, 60, 5
@@ -88,7 +91,10 @@ def request_code():
                              (virtual_id,)).fetchone()
         if recent and now - recent["created_at"] < COOLDOWN:
             return fail("Please wait before requesting another code.", 429)
-        code, transaction_id = f"{secrets.randbelow(100000):05d}", secrets.token_urlsafe(24)
+        code = AUTH_TEST_FIXED_CODE if AUTH_TEST_MODE else f"{secrets.randbelow(100000):05d}"
+        if AUTH_TEST_MODE and not re.fullmatch(r"[0-9]{5}", code):
+            return fail("AUTH_TEST_FIXED_CODE must contain exactly five digits.", 503)
+        transaction_id = secrets.token_urlsafe(24)
         encrypted = cipher.encrypt(code.encode()).decode()
         con.execute("""INSERT INTO auth_codes
             (transaction_id, virtual_id, code_hash, encrypted_code, created_at, expires_at)
