@@ -173,7 +173,7 @@ def receive_otp_webhook():
         expires_in = int(data.get("expires_in", 0))
     except (TypeError, ValueError):
         expires_in = 0
-    match = re.fullmatch(r"([0-9]{10})@zentrogram\\.invalid", recipient)
+    match = re.fullmatch(r"([0-9]{10})@zentrogram\.invalid", recipient)
     if (not match or not delivery_id or len(delivery_id) > 160 or not re.fullmatch(r"[0-9]{5}", code)
             or purpose != "login_email" or channel != "email" or expires_in < 1 or expires_in > CODE_TTL):
         return fail("Unsupported or invalid OTP delivery.", 400)
