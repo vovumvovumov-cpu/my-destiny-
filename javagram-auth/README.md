@@ -10,8 +10,8 @@ Keep the browser profile/device private. Clearing browser storage loses access t
 ## API
 - `GET /` — website.
 - `GET /health` — health check.
-- `POST /api/identities` — create a unique virtual phone identity with the `+7 777 XXX-XX-XX` display format; returns its canonical phone key and a private `owner_token` once.
-- `POST /api/auth/request-code` — client requests a code with JSON `{"virtual_id":"JG-..."}`; returns a transaction ID, not the code.
+- `POST /api/identities` — create a unique internal virtual phone identity with the display format `+7 777 XXX-XX-XX`; returns the canonical key `+7777XXXXXXX` and a private `owner_token` once.
+- `POST /api/auth/request-code` — client requests a code with JSON `{"virtual_id":"+7777XXXXXXX"}`; returns a transaction ID, not the code.
 - `GET /api/identities/code?virtual_id=+7XXXXXXXXXX` — website retrieves the active code using `Authorization: Bearer OWNER_TOKEN`.
 - `POST /api/auth/verify` — verify JSON `{"transaction_id":"...","code":"12345"}`; returns a prototype REST session token.
 
