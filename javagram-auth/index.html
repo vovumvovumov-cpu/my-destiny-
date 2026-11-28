@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JavaGram — получить ID</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101827;color:#eef4ff;font:16px system-ui;padding:20px}
+main{width:min(100%,460px);background:#19263a;border:1px solid #30435f;border-radius:22px;padding:28px;box-shadow:0 20px 60px #0005}
+h1{margin:0 0 8px;font-size:26px}p{color:#b8c7dc;line-height:1.5}.muted{font-size:13px}
+button{width:100%;border:0;border-radius:12px;padding:15px;background:#4d8dff;color:white;font-weight:700;font-size:16px;cursor:pointer;margin:12px 0}
+button:disabled{opacity:.55;cursor:wait}.value{padding:16px;background:#101a2a;border:1px solid #354967;border-radius:12px;font:700 22px ui-monospace,monospace;text-align:center;overflow-wrap:anywhere;letter-spacing:1px}
+.hidden{display:none}.status{min-height:24px;color:#a9c7ff;font-size:14px}.code{font-size:34px;letter-spacing:8px;color:#86e6b5}.copy{background:#2b3d58}
+</style></head><body><main>
+<h1>JavaGram</h1><p>Получи внутренний ID для регистрации в собственном мессенджере.</p>
+<button id="create">Получить ID</button>
+<section id="account" class="hidden"><p class="muted">Твой виртуальный ID</p><div id="id" class="value"></div>
+<button id="copyid" class="copy">Скопировать ID</button>
+<p class="muted">Код входа появится здесь после запроса из JavaGram. Не передавай доступ к этой странице другим людям.</p>
+<div id="code" class="value code">•••••</div><div id="status" class="status">Ожидаем запрос кода из приложения…</div>
+<button id="reset" class="copy">Выйти на этом устройстве</button></section>
+<p class="muted">Это виртуальный идентификатор, не телефонный номер. SMS не принимает.</p>
+</main><script>
+const $=id=>document.getElementById(id);let owner=null,virtualId=null,poll=null;
+function show(){if(owner&&virtualId){$('account').classList.remove('hidden');$('create').classList.add('hidden');$('id').textContent=virtualId;watch();}}
+async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{'Content-Type':'application/json',...(opts.headers||{})}});const d=await r.json();if(!r.ok)throw Error(d.error||'Ошибка сервера');return d;}
+async function watch(){if(poll)clearInterval(poll);const check=async()=>{try{const d=await api('/api/identities/code?virtual_id='+encodeURIComponent(virtualId),{headers:{Authorization:'Bearer '+owner}});if(d.status==='ready'){$('code').textContent=d.code;$('status').textContent='Код действует ещё '+d.expires_in+' сек.';}else{$('code').textContent='•••••';$('status').textContent='Ожидаем запрос кода из приложения…';}}catch(e){$('status').textContent=e.message;}};await check();poll=setInterval(check,3000);}
+$('create').onclick=async()=>{const b=$('create');b.disabled=true;b.textContent='Создаём…';try{const d=await api('/api/identities',{method:'POST',body:'{}'});owner=d.owner_token;virtualId=d.virtual_id;localStorage.setItem('jg_owner',owner);localStorage.setItem('jg_id',virtualId);show();}catch(e){alert(e.message);}finally{b.disabled=false;b.textContent='Получить ID';}};
+$('copyid').onclick=()=>navigator.clipboard.writeText(virtualId);
+$('reset').onclick=()=>{if(!confirm('Удалить сохранённый доступ с этого устройства? Сам ID не удаляется.'))return;localStorage.removeItem('jg_owner');localStorage.removeItem('jg_id');owner=virtualId=null;if(poll)clearInterval(poll);$('account').classList.add('hidden');$('create').classList.remove('hidden');};
+owner=localStorage.getItem('jg_owner');virtualId=localStorage.getItem('jg_id');show();
+</script></body></html>
