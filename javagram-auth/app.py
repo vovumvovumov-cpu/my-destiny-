@@ -1,10 +1,12 @@
 """REST prototype for JavaGram virtual identities; not an MTProto server."""
-import hashlib, hmac, os, secrets, sqlite3, time
+import hashlib, hmac, os, re, secrets, sqlite3, time
 from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
 from cryptography.fernet import Fernet, InvalidToken
 
 app = Flask(__name__)
+app.config['MAX_CONTENT_LENGTH'] = 64 * 1024
+OTP_WEBHOOK_SECRET = os.getenv('OTP_WEBHOOK_SECRET', '')
 DB_PATH = os.getenv("AUTH_DB", str(Path(__file__).with_name("auth.sqlite3")))
 KEY = os.getenv("AUTH_ENCRYPTION_KEY", "")
 CODE_TTL, COOLDOWN, MAX_ATTEMPTS = 300, 60, 5
@@ -33,6 +35,7 @@ def init_db():
         con.execute("""CREATE TABLE IF NOT EXISTS sessions (
             token_hash TEXT PRIMARY KEY, virtual_id TEXT NOT NULL, created_at INTEGER NOT NULL,
             expires_at INTEGER NOT NULL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS otp_deliveries (delivery_id TEXT PRIMARY KEY, received_at INTEGER NOT NULL)""")
         columns = {r["name"] for r in con.execute("PRAGMA table_info(auth_codes)")}
         if "encrypted_code" not in columns:
             con.execute("ALTER TABLE auth_codes ADD COLUMN encrypted_code TEXT")
@@ -139,6 +142,54 @@ def verify_code():
     return jsonify({"ok": True, "virtual_id": row["virtual_id"], "session_token": session,
                     "expires_in": SESSION_TTL,
                     "message": "REST session only; not an MTProto authorization key."})
+
+@app.post("/api/otp/webhook")
+def receive_otp_webhook():
+    """Receive an MTProto-issued email OTP for website display."""
+    if not OTP_WEBHOOK_SECRET:
+        return fail("OTP webhook secret is not configured.", 503)
+    raw = request.get_data(cache=True)
+    timestamp = request.headers.get("X-Telesrv-Timestamp", "")
+    supplied = request.headers.get("X-Telesrv-Signature", "")
+    try:
+        sent_at = int(timestamp)
+    except (TypeError, ValueError):
+        return fail("Invalid webhook timestamp.", 401)
+    now = int(time.time())
+    if abs(now - sent_at) > 300:
+        return fail("Webhook timestamp expired.", 401)
+    expected = "sha256=" + hmac.new(OTP_WEBHOOK_SECRET.encode(), timestamp.encode() + b"." + raw, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(supplied, expected):
+        return fail("Invalid webhook signature.", 401)
+    data = request.get_json(silent=True) or {}
+    delivery_id = str(data.get("delivery_id", "")).strip()
+    recipient = str(data.get("recipient", "")).strip().lower()
+    code = str(data.get("code", "")).strip()
+    purpose = str(data.get("purpose", "")).strip()
+    channel = str(data.get("channel", "")).strip()
+    try:
+        expires_in = int(data.get("expires_in", 0))
+    except (TypeError, ValueError):
+        expires_in = 0
+    match = re.fullmatch(r"(jg-[0-9a-f]{10})@zentrogram\\.invalid", recipient)
+    if (not match or not delivery_id or len(delivery_id) > 160 or not re.fullmatch(r"[0-9]{5}", code)
+            or purpose != "login_email" or channel != "email" or expires_in < 1 or expires_in > CODE_TTL):
+        return fail("Unsupported or invalid OTP delivery.", 400)
+    virtual_id = match.group(1).upper()
+    cipher = get_cipher()
+    if not cipher:
+        return fail("Server encryption key is missing or invalid.", 503)
+    encrypted = cipher.encrypt(code.encode()).decode()
+    with connect() as con:
+        if not con.execute("SELECT 1 FROM identities WHERE virtual_id=?", (virtual_id,)).fetchone():
+            return fail("Virtual identity not found.", 404)
+        existing = con.execute("SELECT 1 FROM otp_deliveries WHERE delivery_id=?", (delivery_id,)).fetchone()
+        if existing:
+            return jsonify({"accepted": True, "message_id": delivery_id})
+        con.execute("INSERT INTO otp_deliveries VALUES (?, ?)", (delivery_id, now))
+        con.execute("""INSERT INTO auth_codes (transaction_id, virtual_id, code_hash, encrypted_code, created_at, expires_at, attempts, consumed) VALUES (?, ?, ?, ?, ?, ?, 0, 0)""",
+                    (delivery_id, virtual_id, digest(code), encrypted, now, now + expires_in))
+    return jsonify({"accepted": True, "message_id": delivery_id})
 
 @app.errorhandler(404)
 def missing(_):
