@@ -1,31 +1,38 @@
 # JavaGram Auth REST prototype
 
-A small REST service for issuing in-app JavaGram identities and verifying five-digit one-time codes.
+REST service for creating in-app JavaGram identities and issuing five-digit one-time login codes.
 
-**Important:** this is only an authentication API prototype. It is NOT an MTProto server and does not make the existing JavaGram Desktop client able to log in. The client must be changed to call these HTTPS endpoints, or a real compatible MTProto server must be built.
+> **Important:** this is not an MTProto server. The current JavaGram Desktop client will not log in through it until its login flow is modified to call this API, or a compatible MTProto server is implemented.
 
-## Current endpoints
+## API
 
 - `GET /health` — health check.
-- `POST /api/identities` — allocate a `JG-XXXXXXXXXX` identity. Returns a private `owner_token` once; the website must keep it private.
-- `POST /api/auth/request-code` — request a five-digit code for an identity. Returns a transaction ID, never the code.
-- `GET /api/identities/code?virtual_id=JG-...` with `Authorization: Bearer OWNER_TOKEN` — reserved for the website to display the code.
-- `POST /api/auth/verify` — verify a transaction ID and five-digit code.
+- `POST /api/identities` — create a `JG-XXXXXXXXXX` identity. Returns a private `owner_token` once.
+- `POST /api/auth/request-code` — client requests a code using JSON `{"virtual_id":"JG-..."}`. Returns a transaction ID, not the code.
+- `GET /api/identities/code?virtual_id=JG-...` — website retrieves the active code using `Authorization: Bearer OWNER_TOKEN`.
+- `POST /api/auth/verify` — verify JSON `{"transaction_id":"...","code":"12345"}`; returns a prototype REST session token.
 
-## Current limitation to fix before testing end-to-end
+Codes expire after five minutes, requests are rate-limited per identity to one per minute, and verification allows at most five attempts. Codes are stored encrypted for website display and hashed for verification. The encryption key must be configured before code requests are enabled.
 
-The first prototype hashes OTPs immediately and therefore cannot display them on the website. A secure delivery mechanism (preferably encrypted short-lived storage, with one-time retrieval and strict owner-token checks) must be implemented before connecting the website. Do not store plaintext OTPs or expose owner tokens in browser logs, URLs, or JavaGram requests.
-
-## Local run
+## Run locally
 
 ```bash
 cd javagram-auth
 python -m venv .venv
-. .venv/bin/activate
+# macOS/Linux:
+source .venv/bin/activate
+# Windows:
+# .venv\\Scripts\\activate
 pip install -r requirements.txt
+python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Set the generated value as `AUTH_ENCRYPTION_KEY`, then run:
+
+```bash
 python app.py
 ```
 
-On Windows activate with `.venv\\Scripts\\activate`.
+For deployment, use `gunicorn app:app` from this directory. Set `AUTH_DB` to a persistent disk path and keep `AUTH_ENCRYPTION_KEY` secret and stable across deploys. Use HTTPS, IP-level rate limiting, backups, monitoring, and a secure owner-token recovery process before production.
 
-Set `AUTH_DB` to a persistent database path in deployment. For production use HTTPS, a persistent database, request/IP rate limits, audit logging, secret rotation, and backups. Never expose the owner token to the JavaGram client.
+The website must keep `owner_token` private; never put it in a URL, browser logs, or JavaGram client requests. A REST session token is not an MTProto authorization key.
