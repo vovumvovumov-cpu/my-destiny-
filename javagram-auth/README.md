@@ -51,3 +51,7 @@ Configure the MTProto server with:
 The website continues to poll `GET /api/identities/code` with its private owner token. The code is generated and verified by the MTProto server; the website only receives and displays it. The REST `/api/auth/verify` token is not used by Zentrogram.
 
 **Important:** this is the server-to-website delivery adapter only. The Zentrogram desktop login screen still needs a client patch to accept `+7XXXXXXXXXX`, preserve the synthetic alias through the login flow, and send the code through MTProto. No MTProto server has been deployed or connected yet.
+
+## Deployment hand-off
+
+See [`OWPENGRAM_INTEGRATION.md`](OWPENGRAM_INTEGRATION.md) for the exact shared-secret and five-digit OTP configuration, and [`owpengram.env.example`](owpengram.env.example) for the OwpenGram environment template. The live server and website still need to be deployed and connected before login works end to end.
