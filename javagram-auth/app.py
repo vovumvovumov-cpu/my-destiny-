@@ -1,11 +1,24 @@
 """REST bridge for Zentrogram virtual phone identities; not an MTProto server."""
 import hashlib, hmac, os, re, secrets, sqlite3, time
 from pathlib import Path
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory, redirect, url_for, session
+from authlib.integrations.flask_client import OAuth
 from cryptography.fernet import Fernet, InvalidToken
 
 app = Flask(__name__)
 app.config['MAX_CONTENT_LENGTH'] = 64 * 1024
+app.secret_key = os.getenv("FLASK_SECRET_KEY", "")
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE", "true").lower() == "true",
+    PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 30)
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+oauth = OAuth(app)
+if GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET and app.secret_key:
+    oauth.register(name="google",
+        server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+        client_id=GOOGLE_CLIENT_ID, client_secret=GOOGLE_CLIENT_SECRET,
+        client_kwargs={"scope": "openid email profile"})
 OTP_WEBHOOK_SECRET = os.getenv('OTP_WEBHOOK_SECRET', '')
 # Fixed OTP is available only for an explicitly enabled local/test deployment.
 AUTH_TEST_MODE = os.getenv("AUTH_TEST_MODE", "").lower() == "true"
@@ -29,6 +42,9 @@ def fail(message, status=400):
 def init_db():
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     with connect() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS google_users (
+            google_sub TEXT PRIMARY KEY, email TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
+            picture TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, last_login INTEGER NOT NULL)""")
         con.execute("""CREATE TABLE IF NOT EXISTS identities (
             virtual_id TEXT PRIMARY KEY, owner_hash TEXT NOT NULL, created_at INTEGER NOT NULL)""")
         con.execute("""CREATE TABLE IF NOT EXISTS auth_codes (
@@ -198,6 +214,63 @@ def receive_otp_webhook():
         con.execute("""INSERT INTO auth_codes (transaction_id, virtual_id, code_hash, encrypted_code, created_at, expires_at, attempts, consumed) VALUES (?, ?, ?, ?, ?, ?, 0, 0)""",
                     (delivery_id, virtual_id, digest(code), encrypted, now, now + expires_in))
     return jsonify({"accepted": True, "message_id": delivery_id})
+
+
+@app.get("/auth/google")
+def google_login():
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET or not app.secret_key:
+        return fail("Google OAuth is not configured on the server.", 503)
+    return oauth.google.authorize_redirect(url_for("google_callback", _external=True))
+
+
+@app.get("/auth/google/callback")
+def google_callback():
+    if not GOOGLE_CLIENT_ID or not GOOGLE_CLIENT_SECRET or not app.secret_key:
+        return fail("Google OAuth is not configured on the server.", 503)
+    try:
+        token = oauth.google.authorize_access_token()
+        userinfo = token.get("userinfo") or oauth.google.userinfo(token=token).json()
+    except Exception:
+        app.logger.exception("Google OAuth callback failed")
+        return fail("Google sign-in failed. Please try again.", 401)
+    google_sub = str(userinfo.get("sub", "")).strip()
+    email = str(userinfo.get("email", "")).strip().lower()
+    if not google_sub or not email or userinfo.get("email_verified") is not True:
+        return fail("Google did not provide a verified email identity.", 401)
+    now = int(time.time())
+    with connect() as con:
+        con.execute("""INSERT INTO google_users
+            (google_sub, email, name, picture, created_at, last_login)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email,
+            name=excluded.name, picture=excluded.picture, last_login=excluded.last_login""",
+            (google_sub, email, str(userinfo.get("name", ""))[:200],
+             str(userinfo.get("picture", ""))[:1000], now, now))
+    session.clear()
+    session["google_sub"] = google_sub
+    session.permanent = True
+    return redirect("/")
+
+
+@app.get("/api/me")
+def current_user():
+    google_sub = session.get("google_sub")
+    if not google_sub:
+        return fail("Not signed in.", 401)
+    with connect() as con:
+        user = con.execute("SELECT email, name, picture, created_at FROM google_users WHERE google_sub=?",
+                           (google_sub,)).fetchone()
+    if not user:
+        session.clear()
+        return fail("Session expired.", 401)
+    return jsonify({"ok": True, "user": dict(user)})
+
+
+@app.post("/auth/logout")
+def google_logout():
+    session.clear()
+    return jsonify({"ok": True})
+
 
 @app.errorhandler(404)
 def missing(_):
