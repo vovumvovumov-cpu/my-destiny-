@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111827">
+  <title>My Destiny — твоя жизнь</title>
+  <style>
+    *{box-sizing:border-box} body{margin:0;min-height:100vh;background:radial-gradient(ellipse at top,#273449,#111827 60%);color:#f8fafc;font-family:system-ui,-apple-system,Segoe UI,sans-serif;display:flex;justify-content:center;padding:24px 14px}
+    .app{width:min(720px,100%)} header{text-align:center;margin:20px 0 30px} .logo{font-size:clamp(34px,8vw,54px);font-weight:900;letter-spacing:-2px;background:linear-gradient(90deg,#a5b4fc,#67e8f9);color:transparent;background-clip:text}
+    .sub{color:#aab7ca;margin-top:8px}.panel{background:#ffffff0b;border:1px solid #ffffff20;border-radius:22px;padding:24px;box-shadow:0 20px 60px #0003}
+    h2{margin:0 0 10px;font-size:23px} p{color:#b9c5d6;line-height:1.55}.countries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:22px 0}
+    .country{background:#1e293b;border:1px solid #475569;border-radius:14px;padding:15px;text-align:left;color:white;cursor:pointer;font-size:16px;transition:.15s}
+    .country:hover{border-color:#818cf8;transform:translateY(-2px)}.country.selected{background:#3730a3;border-color:#a5b4fc;box-shadow:0 0 0 2px #818cf855}.flag{font-size:25px;margin-right:10px}
+    .btn{width:100%;padding:15px;border:0;border-radius:13px;background:linear-gradient(90deg,#6366f1,#0891b2);color:white;font-size:17px;font-weight:750;cursor:pointer}.btn:disabled{opacity:.4;cursor:not-allowed}
+    .result{display:none;margin-top:20px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:20px 0}.stat{background:#0f172a;border-radius:12px;padding:14px;text-align:center}.stat strong{display:block;font-size:22px;color:#67e8f9}.stat span{font-size:12px;color:#9ca3af}
+    .story{padding:18px;border-left:3px solid #818cf8;background:#ffffff08;border-radius:0 12px 12px 0}.small{text-align:center;font-size:12px;color:#718096;margin:20px}
+    @media(max-width:440px){.countries{grid-template-columns:1fr}.panel{padding:18px}.stats{gap:6px}.stat{padding:10px}}
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header><div class="logo">MY DESTINY</div><div class="sub">Одна жизнь. Тысячи возможностей. Твоя история.</div></header>
+    <section class="panel" id="start">
+      <h2>🌍 Где начнётся твоя жизнь?</h2>
+      <p>Выбери страну, в которой ты родишься. Это первый шаг твоей истории — дальше решения будут за тобой.</p>
+      <div class="countries" id="countries">
+        <button class="country" data-country="Россия"><span class="flag">🇷🇺</span>Россия</button>
+        <button class="country" data-country="Франция"><span class="flag">🇫🇷</span>Франция</button>
+        <button class="country" data-country="Япония"><span class="flag">🇯🇵</span>Япония</button>
+        <button class="country" data-country="США"><span class="flag">🇺🇸</span>США</button>
+        <button class="country" data-country="Бразилия"><span class="flag">🇧🇷</span>Бразилия</button>
+        <button class="country" data-country="Индия"><span class="flag">🇮🇳</span>Индия</button>
+        <button class="country" data-country="Германия"><span class="flag">🇩🇪</span>Германия</button>
+        <button class="country" data-country="Канада"><span class="flag">🇨🇦</span>Канада</button>
+      </div>
+      <button class="btn" id="begin" disabled>Начать новую жизнь</button>
+    </section>
+    <section class="panel result" id="result">
+      <h2 id="title"></h2><p id="intro"></p>
+      <div class="stats">
+        <div class="stat"><strong>0</strong><span>Возраст</span></div>
+        <div class="stat"><strong>100%</strong><span>Здоровье</span></div>
+        <div class="stat"><strong>👶</strong><span>Начало пути</span></div>
+      </div>
+      <div class="story"><strong>Глава 1 — Первый день</strong><p id="story"></p></div>
+      <p>Это первая версия игры. Следующий этап — добавить события, выборы игрока и взросление.</p>
+      <button class="btn" id="restart">Начать заново</button>
+    </section>
+    <div class="small">MY DESTINY · ранняя версия 0.1</div>
+  </main>
+  <script>
+    let selected = '';
+    const buttons = document.querySelectorAll('.country');
+    const begin = document.getElementById('begin');
+    buttons.forEach(button => button.addEventListener('click', () => {
+      selected = button.dataset.country;
+      buttons.forEach(b => b.classList.toggle('selected', b === button));
+      begin.disabled = false;
+    }));
+    begin.addEventListener('click', () => {
+      if (!selected) return;
+      document.getElementById('start').style.display = 'none';
+      document.getElementById('result').style.display = 'block';
+      document.getElementById('title').textContent = 'Твоя история начинается в ' + selected + '!';
+      document.getElementById('intro').textContent = 'Ты только родился. Впереди целая жизнь, и никто не знает, какой она станет.';
+      document.getElementById('story').textContent = 'Сегодня начинается твой путь. Мир вокруг новый и незнакомый. Твоя семья и обстоятельства рождения станут частью истории, но будущие решения будут менять судьбу.';
+      window.scrollTo({top:0,behavior:'smooth'});
+    });
+    document.getElementById('restart').addEventListener('click', () => {
+      selected = ''; buttons.forEach(b => b.classList.remove('selected'));
+      begin.disabled = true; document.getElementById('result').style.display = 'none';
+      document.getElementById('start').style.display = 'block'; window.scrollTo({top:0,behavior:'smooth'});
+    });
+  </script>
+</body>
+</html>
